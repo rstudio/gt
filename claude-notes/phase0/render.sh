@@ -4,7 +4,9 @@
 #
 #   render.sh <out-dir> [entry ...]
 #
-# Set R_LIBS to a library holding the gt build under test. Each entry gets
+# Set R_LIBS to a library holding the gt build under test. TOOLS selects the
+# routes (default "q1 q2"); "q2lt" is q2 with gt's list-table output
+# (`options(gt.quarto_list_table = TRUE)`). Each entry gets
 # <out-dir>/<tool>/<entry>/ with the .qmd, its outputs and render.log;
 # <out-dir>/results.tsv collects one row per (entry, tool, format).
 
@@ -21,7 +23,7 @@ results="$out/results.tsv"
 [ -f "$results" ] || printf 'entry\ttool\tformat\texit\tseconds\n' > "$results"
 
 for entry in "${entries[@]}"; do
-  for tool in q1 q2; do
+  for tool in ${TOOLS:-q1 q2}; do
     dir="$out/$tool/$entry"
     mkdir -p "$dir"
     cat > "$dir/doc.qmd" <<EOF
@@ -36,6 +38,7 @@ format:
 \`\`\`{r}
 #| echo: false
 suppressMessages(source("$here/corpus.R"))
+options(gt.quarto_list_table = $( [ "$tool" = q2lt ] && echo TRUE || echo FALSE ))
 corpus[["$entry"]]()
 \`\`\`
 

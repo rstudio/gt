@@ -778,7 +778,7 @@ place_footnote_on_left <- function(text, mark, context) {
 
     text <- apply_footnotes_method[[context]](text, mark, position = "left")
 
-  } else if (context == "html" || context == "grid") {
+  } else if (context %in% c("html", "grid", "qmd")) {
 
     # Footnote placement on the left of the cell text; ensure that a
     # non-breaking space (added here as Unicode's 'NO-BREAK SPACE',
@@ -1000,6 +1000,7 @@ footnotes_dispatch <-
     html = footnote_mark_to_html,
     rtf = footnote_mark_to_rtf,
     grid = footnote_mark_to_grid,
+    qmd = footnote_mark_to_qmd,
     latex = footnote_mark_to_latex,
     word = footnote_mark_to_xml,
     "ooxml/word" = footnote_mark_to_ooxml_word,
@@ -1011,6 +1012,7 @@ apply_footnotes_method <-
     html = paste0,
     rtf = paste0,
     grid = paste0,
+    qmd = paste0,
     latex = paste_footnote_latex,
     word = paste_footnote_xml,
     "ooxml/word" = function(...) paste_footnote_ooxml("word", ...),

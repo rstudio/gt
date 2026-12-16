@@ -146,6 +146,15 @@ sub_missing <- function(
           )
         ifelse(is.na(x), missing_text, NA_character_)
       },
+      qmd = function(x) {
+
+        missing_text <-
+          context_missing_text(
+            missing_text = missing_text,
+            context = "qmd"
+          )
+        ifelse(is.na(x), missing_text, NA_character_)
+      },
       default = function(x) {
         ifelse(is.na(x), missing_text, NA_character_)
       }
@@ -271,6 +280,10 @@ sub_zero <- function(
       },
       latex = function(x) {
         zero_text <- process_text(zero_text, context = "latex")
+        ifelse(is.numeric(x) & x == 0, zero_text, NA_character_)
+      },
+      qmd = function(x) {
+        zero_text <- process_text(zero_text, context = "qmd")
         ifelse(is.numeric(x) & x == 0, zero_text, NA_character_)
       },
       default = function(x) {
@@ -494,6 +507,16 @@ sub_small_vals <- function(
           sign = sign,
           small_pattern = small_pattern,
           context = "grid"
+        )
+      },
+      qmd = function(x) {
+
+        sub_replace_small_vals(
+          x,
+          threshold = threshold,
+          sign = sign,
+          small_pattern = small_pattern,
+          context = "qmd"
         )
       },
       "ooxml/word" = function(x) {
@@ -744,6 +767,16 @@ sub_large_vals <- function(
           sign = sign,
           large_pattern = large_pattern,
           context = "grid"
+        )
+      },
+      qmd = function(x) {
+
+        sub_replace_large_vals(
+          x,
+          threshold = threshold,
+          sign = sign,
+          large_pattern = large_pattern,
+          context = "qmd"
         )
       },
       word = function(x) {
@@ -1061,6 +1094,16 @@ sub_values <- function(
           pattern = pattern,
           replacement = replacement,
           context = "latex"
+        )
+      },
+      qmd = function(x) {
+
+        sub_replace_value(
+          x,
+          values = values,
+          pattern = pattern,
+          replacement = replacement,
+          context = "qmd"
         )
       },
       default = function(x) {

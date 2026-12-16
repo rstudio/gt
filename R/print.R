@@ -88,7 +88,15 @@ knit_print.gt_tbl <- function(x, ..., inline = FALSE) {
 
   # TODO: Add print method for interactive HTML table
 
-  if (knitr_is_rtf_output()) {
+  if (knitr_is_quarto_list_table_output()) {
+
+    # Quarto 2 has no reader for raw HTML tables: write the table as a
+    # Quarto list-table instead (see `render_as_qmd()`)
+    return(
+      knitr::asis_output(paste0("\n\n", render_as_qmd(x), "\n\n"))
+    )
+
+  } else if (knitr_is_rtf_output()) {
 
     x <- as_rtf(x)
 
@@ -256,6 +264,14 @@ print.rtf_text <- function(x, ...) {
 
 knitr_is_rtf_output <- function() {
   "rtf" %in% knitr::opts_knit$get("rmarkdown.pandoc.to")
+}
+
+# Whether to write tables as Quarto 2 list-tables. For now this is opt-in, with
+# `options(gt.quarto_list_table = TRUE)`; Quarto 2 identifies itself with
+# `knitr::opts_knit$get("quarto.version") == 2`, which will become the default
+# signal once list-table output reaches parity with HTML output.
+knitr_is_quarto_list_table_output <- function() {
+  isTRUE(getOption("gt.quarto_list_table", FALSE))
 }
 
 knitr_is_word_output <- function() {

@@ -886,6 +886,7 @@ context_missing_text <- function(missing_text, context) {
       context,
       html = ,
       grid = ,
+      qmd = ,
       latex = ,
       "ooxml/word" =,
       "ooxml/pptx" =,
@@ -937,6 +938,7 @@ context_plusminus_mark <- function(plusminus_mark, context) {
     html = ,
     latex = ,
     grid = ,
+    qmd = ,
     "ooxml/word" = ,
     "ooxml/pptx" = ,
     word =
@@ -1001,6 +1003,7 @@ context_lte_mark <- function(context) {
   switch(
     context,
     grid = ,
+    qmd = ,
     word = ,
     "ooxml/word" =,
     "ooxml/pptx" =,
@@ -1019,6 +1022,7 @@ context_gte_mark <- function(context) {
   switch(
     context,
     grid = ,
+    qmd = ,
     word = ,
     "ooxml/word" =,
     "ooxml/pptx" =,
@@ -1036,7 +1040,8 @@ context_minus_mark <- function(context) {
 
   switch(
     context,
-    html = "\U02212",
+    html = ,
+    qmd = "\U02212",
     "-"
   )
 }
@@ -1185,6 +1190,7 @@ context_symbol_str <- function(context, symbol) {
   symbol <-
     switch(
       context,
+      qmd = ,
       grid = {
         # Translate html to text. The currency symbol is an html value.
         symbol <- markdown::mark(get_currency_str(currency = symbol, fallback_to_code = FALSE), format = "text")

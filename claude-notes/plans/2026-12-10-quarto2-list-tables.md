@@ -122,7 +122,7 @@ gt's HTML structure (`R/utils_render_html.R`) and the list-table:
   (`q2/crates/quarto-core/src/engine/knitr/resources/rmd/execute.R:323`).
   gt has no way to tell q2 from plain R Markdown yet.
 
-## Design decisions (proposed)
+## Design decisions
 
 1. **Markdown list-table, not Pandoc JSON.** knitr output is parsed by
    q2's own reader, the list-table is the documented authoring syntax,
@@ -141,6 +141,13 @@ gt's HTML structure (`R/utils_render_html.R`) and the list-table:
    warning). Footnote marks become `^1^{.gt_footnote_marks}`-style spans.
    Check the escaper against q2's qmd writer
    (`pampa::writers::qmd::write_inlines_fragment`) so the two agree.
+   *Implementation (Phase 1):* escaping happens once, in the serializer.
+   In the `qmd` context formatters write plain text, as for `grid`;
+   `process_text()` wraps text that is already markdown (`md()`, `html()`
+   raw spans, gt's own markup) in private-use sentinels (U+E000 … U+E001).
+   The serializer escapes everything outside sentinels and copies the
+   inside verbatim, so every formatter's output is covered without a
+   `qmd` arm of its own.
 4. **Styling has two layers.** Semantic classes (`gt_col_heading`,
    `gt_row`, `gt_stub`, …) and per-cell `tab_style()` CSS go on cells as
    attributes. Those reach HTML directly and Typst through Q1's
@@ -149,6 +156,19 @@ gt's HTML structure (`R/utils_render_html.R`) and the list-table:
    formats only. The list-table sits in a `::: {#<id>}` wrapper div so the
    scoped CSS still applies. Don't put the gt id on the table itself:
    q2 promoted an id-bearing table into a crossref float in the probe.
+   *Decided after Phase 0 (option A, 2026-12-16):* for Typst parity every
+   cell also carries its **computed** CSS inline, as
+   `as_raw_html(inline_css = TRUE)` does. The serializer builds an HTML
+   skeleton of its own layout (gt's elements, classes, ids and
+   `tab_style()` styles, plus a `data-gt-k` marker per cell), inlines
+   `compile_scss()` into it with `juicyjuice::css_inline()`, and reads each
+   cell's `style` back with xml2. The layout stays the source of truth.
+   Cost (Phase 0): ~11× the markdown and ~1 s per 1,000 rows. Later, q2
+   can inline CSS onto AST tables itself (option B, q2 strand), and gt
+   would then emit classes plus user styles only.
+   Cell `align` follows the Phase 0 rule: emit `align=l|c|r` unless the
+   computed style has a `text-align` that Quarto's Typst CSS filter
+   translates (`start`/`end`/`center`).
 5. **Opt-in first, then auto-detect.** During development the path is
    enabled with `options(gt.quarto_list_table = TRUE)`. Auto-detection
    keys on `knitr::opts_knit$get("quarto.version") >= 2` (Q2-5, landed).
@@ -194,20 +214,40 @@ file.
 - [x] Write them as list-tables (a throwaway HTML → list-table spike,
       `phase0/spike_html2lt.py`, instead of 2 by hand) and compare: all 11
       render; Typst is byte-identical for 6 and close for the rest.
-- [ ] Decide how per-cell Typst styling gets there (findings: options
-      A/B/C; recommended A first, then B with a new q2 strand).
+- [x] Decide how per-cell Typst styling gets there: option A now
+      (2026-12-16), option B later (q2 strand); see design decision 4.
 - [x] Settle Q2-5 (detection) and Q2-6 (Bootstrap) with the q2 side.
 
 ### Phase 1: skeleton, end to end
 
-- [ ] `qmd` context in `all_contexts`; `process_text()` branch; markdown
-      escaper with tests (`tests/testthat/test-as_qmd.R`, snapshots).
-- [ ] `R/utils_render_qmd.R`: layout builders (start from the grid
-      builders) and the list-table serializer.
-- [ ] Internal `render_as_qmd()`; `knit_print.gt_tbl()` branch behind
-      the opt-in option.
-- [ ] Scope: column labels, body, alignment, caption, title/subtitle.
-      Unstyled. Renders in q2 for HTML and Typst.
+- [x] `qmd` context in `all_contexts`; `process_text()` branch; markdown
+      escaper with tests (`tests/testthat/test-as_qmd.R`, snapshot of the
+      structure with styles elided). `qmd` mirrors `grid` in the context
+      switches; `qmd` arms for `fmt_markdown()`, `fmt_passthrough()`
+      (`escape = FALSE` → raw HTML), `sub_missing/zero/values/small/large`,
+      footnote marks and units (markdown `^…^`/`~…~`, Unicode symbols).
+- [x] `R/utils_render_qmd.R`: layout from the grid builders (heading,
+      column labels, body incl. groups and summaries), computed-CSS
+      skeleton (design decision 4), list-table serializer.
+- [x] Internal `render_as_qmd()`; `knit_print.gt_tbl()` branch behind
+      `options(gt.quarto_list_table = TRUE)`.
+- [x] Renders in q2 for HTML and Typst: all 11 corpus tables
+      (`TOOLS=q2lt phase0/render.sh`). Typst is identical to today's
+      raw-HTML route for 01, 07 and 11 (1,000 rows); HTML screenshots
+      match for 01, 02, 04, 05, 07, 10 apart from Phase 2 parts.
+
+Notes from Phase 1:
+- The caption now sits above the table: q2 gives list-tables Bootstrap's
+  `caption-top`, as Quarto 1 does for gt tables (q2's raw-HTML route
+  showed it below).
+- Not emitted yet: cell ids (gt's `id="char"` would become document-wide
+  ids in q2; decide in Phase 3), `<colgroup>` widths (Phase 3), source
+  notes and footnotes (Phase 2).
+- Typst: nanoplot SVGs (raw HTML) are dropped; the raw-HTML route left
+  stray text. Inline code is `#NormalTok(...)` in both routes.
+- With every style inlined, q2's `table.gt_table` theme rules (#1598) can
+  no longer override gt's colours in HTML. Phase 3 should decide which
+  properties to leave to the theme.
 
 ### Phase 2: structure
 
@@ -216,7 +256,7 @@ file.
       `calculate_hierarchical_stub_rowspans` use).
 - [ ] Row groups (full-width rows; `row_group_as_column` rowspans),
       summary and grand-summary rows, hidden rows/columns.
-- [ ] Footnotes and source notes (foot rows once Q2-2 lands).
+- [ ] Footnotes and source notes as `footer-rows` (Q2-2 landed); the rule above them is a `<tbody>` border (Phase 0 finding 3).
 - [ ] Snapshot tests per structure feature, mirroring `test-table_parts.R`
       / `test-tab_spanner.R`.
 
