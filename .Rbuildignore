@@ -239,3 +239,4 @@ tests/testthat/test-utils_units.R
 
 tests/testthat/test-utils.R
 tests/testthat/_snaps/utils.md
+^claude-notes$

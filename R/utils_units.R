@@ -401,6 +401,10 @@ render_units <- function(units_object, context = "html") {
       unit <- gsub("x", "&times;", unit, fixed = TRUE)
     }
 
+    if (context == "qmd" && grepl("x10", unit) && !chemical_formula) {
+      unit <- gsub("x", "\U000D7", unit, fixed = TRUE)
+    }
+
     unit <- units_symbol_replacements(text = unit, context = context)
 
     # Process Markdown for different components
@@ -465,6 +469,8 @@ render_units <- function(units_object, context = "html") {
         exponent <- gsub("-", "&minus;", exponent)
       } else if (context == "latex") {
         exponent <- gsub("-", "--", exponent)
+      } else if (context == "qmd") {
+        exponent <- gsub("-", "\U02212", exponent)
       }
 
       text_align <- if (units_str_i == "{nsp}") "right" else "left"
@@ -495,6 +501,8 @@ render_units <- function(units_object, context = "html") {
           exponent <- gsub("-", "&minus;", exponent)
         } else if (context == "latex") {
           exponent <- gsub("-", "--", exponent)
+        } else if (context == "qmd") {
+          exponent <- gsub("-", "\U02212", exponent)
         }
 
         exponent <- units_to_superscript(content = exponent, context = context)
@@ -560,6 +568,10 @@ units_to_superscript <- function(content, context = "html") {
     out <- paste0("\\super ", content, " \\nosupersub")
   }
 
+  if (context == "qmd") {
+    out <- qmd_verbatim(paste0("^", qmd_escape_script(content), "^"))
+  }
+
   if (context == "word") {
 
     out <-
@@ -596,6 +608,10 @@ units_to_subscript <- function(content, context = "html") {
 
   if (context == "rtf") {
     out <- paste0("\\sub ", content, " \\nosupersub")
+  }
+
+  if (context == "qmd") {
+    out <- qmd_verbatim(paste0("~", qmd_escape_script(content), "~"))
   }
 
   if (context == "word") {
@@ -642,6 +658,11 @@ units_symbol_replacements <- function(
     text,
     context = "html"
 ) {
+
+  # Quarto 2 list-tables: the HTML replacements, as characters
+  if (context == "qmd") {
+    return(qmd_decode_entities(units_symbol_replacements(text, context = "html")))
+  }
 
   if (context == "html") {
     text <- replace_units_symbol(text, "^-", "^-", "&minus;")

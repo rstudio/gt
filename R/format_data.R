@@ -10584,6 +10584,12 @@ fmt_markdown <- function(
       "ooxml/pptx" = function(x) {
         markdown_to_ooxml(x, ooxml_type = "pptx")
       },
+      qmd = function(x) {
+        if (!is.character(x)) {
+          x <- as.character(x)
+        }
+        qmd_verbatim(x)
+      },
       grid = function(x) {
         x <- unescape_html(x)
         sub(
@@ -10789,6 +10795,24 @@ fmt_passthrough <- function(
 
         if (escape) {
           x_str <- process_text(text = x_str, context = "grid")
+        }
+
+        x_str
+      },
+      qmd = function(x) {
+
+        # Handle formatting of pattern
+        x_str <-
+          apply_pattern_fmt_x(
+            pattern,
+            values = x
+          )
+
+        # Unescaped values were written for a specific output format; in
+        # existing code (e.g., `cols_nanoplot()`) that is HTML, so they are
+        # kept as raw HTML
+        if (!escape) {
+          x_str <- qmd_raw_html(x_str)
         }
 
         x_str

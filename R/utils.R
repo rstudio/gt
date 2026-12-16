@@ -1003,6 +1003,21 @@ process_text <- function(text, context = "html") {
 
   } else if (grepl("^ooxml/", context)) {
     return(process_text_ooxml(text, ooxml_type = sub("^ooxml/", "", context)))
+  } else if (context == "qmd") {
+    # Text for Quarto 2 list-tables: markdown and HTML are kept for Quarto to
+    # render; plain text stays plain (it is escaped when the table is
+    # written, see `qmd_escape()`)
+    if (inherits(text, "from_markdown")) {
+      return(qmd_verbatim(as.character(text)))
+    }
+    if (
+      is_html(text) ||
+      inherits(text, "shiny.tag") ||
+      inherits(text, "shiny.tag.list")
+    ) {
+      return(qmd_raw_html(as.character(text)))
+    }
+    return(as.character(text))
   } else if (context == "grid") {
     # Skip any formatting (unless wrapped in from_md)
     if (inherits(text, "from_markdown")) {
