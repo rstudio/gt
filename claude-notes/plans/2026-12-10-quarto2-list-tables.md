@@ -171,7 +171,10 @@ gt's HTML structure (`R/utils_render_html.R`) and the list-table:
    translates (`start`/`end`/`center`).
 5. **Opt-in first, then auto-detect.** During development the path is
    enabled with `options(gt.quarto_list_table = TRUE)`. Auto-detection
-   keys on `knitr::opts_knit$get("quarto.version") >= 2` (Q2-5, landed).
+   keys on `knitr::opts_knit$get("quarto.version") >= 2` (Q2-5, landed),
+   **and** on a minimum q2 version: the list-table features gt uses
+   (cell attributes, `footer-rows`) first shipped in q2 v2.0.53, and
+   Phase 2 will need v2.0.54 (Q2-4). Older q2 would drop gt's styling.
 
 ## Q2 prerequisites (q2 epic `bd-uwzmh53d`)
 
@@ -250,6 +253,11 @@ Notes from Phase 1:
   properties to leave to the theme.
 
 ### Phase 2: structure
+
+*Sequencing (decided 2026-12-16):* do Q2-4 (multiple bodies, with body
+attributes) in q2 and release q2 v2.0.54 first, then Phase 2 here, so row
+groups can be real table bodies and the `<tbody>` border needs no
+workaround. Phase 1 needs only q2 v2.0.53.
 
 - [ ] Spanners (all levels), stubhead, stub and `header-cols`, multi-column
       stub with hierarchical rowspans (port
