@@ -188,14 +188,14 @@ file.
 
 ### Phase 0: spike and corpus (research)
 
-- [ ] Pick ~10 reference tables from `tests/gt-examples/` and the docs
-      (gtcars with spanners and groups, exibble with every `fmt_*`,
-      summary rows, footnotes, multi-column stub, `row_group_as_column`,
-      units, nanoplots, images).
-- [ ] Render each with Quarto 1 (HTML and Typst) for a baseline, and
-      with q2 as it is today (raw HTML) to record the gap.
-- [ ] Write 2 of them as list-tables by hand to confirm the mapping table
-      above and to find any more q2 gaps.
+- [x] Pick ~10 reference tables: `claude-notes/phase0/corpus.R` (11).
+- [x] Render each with Quarto 1 and q2 (HTML and Typst) for a baseline:
+      `phase0/render.sh`; results in `phase0/findings.md`.
+- [x] Write them as list-tables (a throwaway HTML → list-table spike,
+      `phase0/spike_html2lt.py`, instead of 2 by hand) and compare: all 11
+      render; Typst is byte-identical for 6 and close for the rest.
+- [ ] Decide how per-cell Typst styling gets there (findings: options
+      A/B/C; recommended A first, then B with a new q2 strand).
 - [x] Settle Q2-5 (detection) and Q2-6 (Bootstrap) with the q2 side.
 
 ### Phase 1: skeleton, end to end
