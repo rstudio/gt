@@ -2227,3 +2227,15 @@ test_that("normalize_fmt_fns() works with a variety of inputs", {
   check_fmt_fns_output(fmt = ~ fmt_currency(.), formula = "~fmt_currency(.)")
   check_fmt_fns_output(fmt = list(~ fmt_currency(.)), formula = "~fmt_currency(.)")
 })
+
+test_that("summary rows retain groups with missing labels", {
+  data <- data.frame(group = c("a", NA, NA), value = c(1, 3, 5))
+  table <- gt(data, groupname_col = "group") |>
+    summary_rows(columns = value, fns = "mean")
+
+  built <- build_data(table, context = "html")
+  summaries <- dt_summary_df_get(built)$summary_df_display_list
+  expect_equal(summaries[["NA"]]$value, "4")
+  expect_equal(summaries[["a"]]$value, "1")
+  expect_no_error(as_raw_html(table))
+})

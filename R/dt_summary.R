@@ -393,10 +393,11 @@ dt_summary_build <- function(data, context) {
     summary_dfs_display <-
       dt_body_get(data = build_data(summary_dfs_display_gt, context = context))
 
+    # Keep group and row identifiers intact when replacing display values.
+    summary_dfs_display[summary_dfs_display == "NA"] <- NA
+
     summary_dfs_display[["::group_id::"]] <- summary_dfs_data[["::group_id::"]]
     summary_dfs_display[["::row_id::"]] <- summary_dfs_data[["::row_id::"]]
-
-    summary_dfs_display[summary_dfs_display == "NA"] <- NA
 
     summary_dfs_display$`::rowname::` <- NA_character_
 
