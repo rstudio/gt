@@ -125,15 +125,6 @@ xml_width <- function(
   dir <- rlang::arg_match(dir)
   type <- rlang::arg_match(type)
 
-  dir <-
-    switch(
-      dir,
-      left = "start",
-      right = "end",
-      top = "top",
-      bottom = "bottom"
-    )
-
   htmltools::tag(
     `_tag_name` = xml_tag_type(dir, app),
     varArgs = list(
@@ -287,15 +278,6 @@ xml_border <- function(
 ) {
 
   dir <- rlang::arg_match(dir)
-
-  dir <-
-    switch(
-      dir,
-      left = "start",
-      right = "end",
-      top = "top",
-      bottom = "bottom"
-    )
 
   color <- toupper(gsub("#", "", color, fixed = TRUE))
 
@@ -656,17 +638,12 @@ xml_fldChar <- function(
 
 # Field instructions for specifying the codes for the fields; used
 # within a `fldChar`
-xml_instrText <- function(
-    instr,
-    dirty = TRUE,
-    app = "word"
-) {
+xml_instrText <- function(instr, app = "word") {
 
   htmltools::tag(
     `_tag_name` = xml_tag_type("instrText", app),
     varArgs = list(
       `xml:space` = "preserve",
-      `w:dirty` = tolower(dirty),
       instr),
   )
 }
@@ -708,8 +685,8 @@ xml_table_autonum <- function(
     ),
     xml_r(
       xml_rPr(
-        xml_noProof(),
         font,
+        xml_noProof(),
         size
       ),
       xml_t(1)
@@ -754,11 +731,11 @@ footnote_mark_to_xml <- function(
   as.character(
     xml_r(
       xml_rPr(
+        if (grepl("b", spec, fixed = TRUE)) xml_b(),
+        if (grepl("i", spec, fixed = TRUE)) xml_i(),
         xml_baseline_adj(
           v_align = if (grepl("^", spec, fixed = TRUE)) "superscript" else "baseline"
-        ),
-        if (grepl("i", spec, fixed = TRUE)) xml_i(active = TRUE) else NULL,
-        if (grepl("b", spec, fixed = TRUE)) xml_b(active = TRUE) else NULL
+        )
       ),
       xml_t(mark)
     )
@@ -1136,66 +1113,32 @@ xml_a_ln <- function(...) {
 # Major Table Components ----
 
 
-# TODO: make table widths work for XML
-# Get the attributes for the table tag
+# Get the table properties and column grid for Word.
 create_table_props_component_xml <- function(data, align = c("center", "start", "end", "right", "left")) {
 
   align <- match.arg(align)
+  align <- switch(align, start = "left", end = "right", align)
 
   boxh <- dt_boxhead_get(data = data)
-
-  # Get the `table-layout` value, which is set in `_options`
-  table_style <-
-    paste0(
-      "table-layout: ",
-      dt_options_get_value(
-        data = data,
-        option = "table_layout"
-      ),
-      ";"
-    )
-
-  doc_page_width <- getOption("gt.rtf_page_width")
-
-  # In the case that column widths are not set for any columns,
-  # there should not be a `<colgroup>` tag requirement
-  # if (length(unlist(boxh$column_width)) < 1) {
-  #   return(list(table_style = NULL, table_colgroups = NULL))
-  # }
-
-  # Get the table's width (which or may not have been set)
-  table_width <-
-    dt_options_get_value(
-      data = data,
-      option = "table_width"
-    )
-
-  widths <- boxh[boxh$type %in% c("default", "stub"), , drop = FALSE]
-  # returns vector of column widths where `stub` is first
-  widths <- dplyr::arrange(widths, dplyr::desc(type))$column_width
+  n_cols <- sum(boxh$type %in% c("default", "stub"))
 
   table_properties <-
     xml_tblPr(
+      xml_tblW(type = "auto", w = 0),
+      xml_jc(val = align),
       xml_tbl_cell_margins(
         xml_width("top"),
-        xml_width("bottom"),
         xml_width("left", width = 60),
+        xml_width("bottom"),
         xml_width("right", width = 60)
       ),
-      xml_tblW(type = "auto", w = 0),
-      xml_tblLook(),
-      xml_jc(val = c(center = "center", start = "start", end = "end", end = "right", start = "left")[[align]])
+      xml_tblLook()
     )
 
-  table_cols <- xml_tblGrid(
-      vapply(lapply(widths, xml_gridcol), as.character, as.character(0L))
-  )
+  grid_col <- as.character(xml_gridcol())
+  table_grid <- xml_tblGrid(paste0(rep(grid_col, n_cols), collapse = ""))
 
-  # htmltools::tagList(c(table_properties, table_cols))
-
-  htmltools::tagList(table_properties)
-
-
+  paste0(table_properties, table_grid)
 }
 
 #' Create the caption component of a table (OOXML)
@@ -1948,7 +1891,23 @@ create_body_component_xml <- function(
   row_group_border_left_color <- dt_options_get_value(data = data, option = "row_group_border_left_color")
   row_group_border_right_color <- dt_options_get_value(data = data, option = "row_group_border_right_color")
   table_body_hlines_color <- dt_options_get_value(data = data, option = "table_body_hlines_color")
-  table_body_vlines_color <- dt_options_get_value(data = data, option = "table_body_vlines_color")
+  table_body_vlines_style <- dt_options_get_value(data = data, option = "table_body_vlines_style")
+  table_body_vline <- NULL
+  if (table_body_vlines_style %in% c("solid", "dashed", "dotted", "double")) {
+    table_body_vlines_width <- dt_options_get_value(data = data, option = "table_body_vlines_width")
+    size <- word_body_vline_size(table_body_vlines_width)
+    color <- word_body_vline_color(
+      dt_options_get_value(data = data, option = "table_body_vlines_color")
+    )
+
+    if (size > 0 && !is.null(color)) {
+      table_body_vline <- cell_border(
+        color = color,
+        size = size,
+        type = switch(table_body_vlines_style, solid = "single", table_body_vlines_style)
+      )
+    }
+  }
   table_border_bottom_color <- dt_options_get_value(data, option = "table_border_bottom_color")
   table_border_top_color <- dt_options_get_value(data, option = "table_border_top_color")
 
@@ -2116,8 +2075,8 @@ create_body_component_xml <- function(
               border = list(
                 top = cell_border(color = table_body_hlines_color),
                 bottom = cell_border(color = table_body_hlines_color),
-                left = cell_border(color = table_body_vlines_color),
-                right = cell_border(color = table_body_vlines_color)
+                left = table_body_vline,
+                right = table_body_vline
               ),
               fill = cell_style[["cell_fill"]][["color"]],
               keep_with_next = keep_with_next,
@@ -2173,7 +2132,7 @@ create_body_component_xml <- function(
                 locname = "summary_cells",
                 col_alignment = col_alignment,
                 table_body_hlines_color = table_body_hlines_color,
-                table_body_vlines_color = table_body_vlines_color,
+                table_body_vline = table_body_vline,
                 styles = summary_styles,
                 split = split,
                 keep_with_next = keep_with_next
@@ -2221,7 +2180,7 @@ create_body_component_xml <- function(
         locname = "grand_summary_cells",
         col_alignment = col_alignment,
         table_body_hlines_color = table_body_hlines_color,
-        table_body_vlines_color = table_body_vlines_color,
+        table_body_vline = table_body_vline,
         styles = summary_styles,
         split = split,
         keep_with_next = keep_with_next
@@ -2410,7 +2369,7 @@ summary_rows_xml <- function(
     locname,
     col_alignment,
     table_body_hlines_color,
-    table_body_vlines_color,
+    table_body_vline,
     styles,
     split = FALSE,
     keep_with_next = TRUE
@@ -2466,8 +2425,8 @@ summary_rows_xml <- function(
             border = list(
                 "top" = cell_border(size = if (j == 1) 16 else 2, color = table_body_hlines_color),
                 "bottom" = cell_border(size = if (j == nrow(summary_df)) 16 else 2, color = table_body_hlines_color),
-                "left" = cell_border(color = table_body_vlines_color),
-                "right" = cell_border(color = table_body_vlines_color)
+                "left" = table_body_vline,
+                "right" = table_body_vline
             ),
             margins = list(
                 "top" = cell_margin(width = 50)
@@ -2499,17 +2458,69 @@ summary_rows_xml <- function(
 
 # Constructing Table Cells ----
 
+word_body_vline_size <- function(width) {
+
+  parsed <- utils::strcapture(
+    "^([+]?(?:[0-9]+|[0-9]*\\.[0-9]+)(?:e[+-]?[0-9]+)?)([a-z%]*)$",
+    tolower(trimws(width)),
+    proto = list(value = numeric(), unit = character()),
+    perl = TRUE
+  )
+
+  if (isTRUE(parsed$value == 0)) {
+    return(0)
+  }
+
+  factors <- c(twip_factors, pc = 12 * twip_factors[["pt"]])
+  unit <- if (isTRUE(parsed$unit == "")) "px" else parsed$unit
+  twips <- unname(parsed$value * factors[unit])
+
+  # Use the default one-pixel width if there is no absolute CSS length.
+  if (is.na(twips)) {
+    return(6)
+  }
+
+  # Word border widths are in eighths of a point.
+  min(96, max(2, round(twips * 8 / 20)))
+}
+
+word_body_vline_color <- function(color) {
+
+  color <- tolower(trimws(color))
+  if (grepl("^[0-9a-f]{6}$", color)) {
+    return(color)
+  }
+
+  if (is_short_hex(color)) {
+    color <- expand_short_hex(color)
+  }
+
+  if (!is_hex_col(color)) {
+    color <- sub("^rgb\\((.*)\\)$", "rgba(\\1,1)", color)
+    color <- tryCatch(
+      rgba_to_hex(html_color(color)),
+      error = function(e) dt_options_get_default_value("table_body_vlines_color")
+    )
+  }
+
+  # Word borders have no alpha channel. Omit fully transparent borders.
+  if (nchar(color) == 9 && substr(color, 8L, 9L) == "00") {
+    return(NULL)
+  }
+
+  substr(color, 1L, 7L)
+}
+
 cell_border <- function(
     color = "#D3D3D3",
-    size = NULL,
+    size = 2,
     type = "single"
 ) {
 
   list(
     color = color,
     size = size,
-    type = type,
-    type = NULL
+    type = type
   )
 }
 
@@ -2624,28 +2635,26 @@ xml_table_cell <- function(
 
   xml_tc(
     xml_tcPr(
+      if (!is.null(col_span)) { xml_gridSpan(val = as.character(col_span)) },
+      if (!is.null(row_span)) { xml_v_merge(val = row_span_to_xml_v_merge(row_span)) },
       if (!is.null(border)) {
-        xml_tc_borders(
-          if (!is.null(border[["top"]])) { xml_border("top", color = border[["top"]][["color"]], size = border[["top"]][["size"]], type = border[["top"]][["type"]]) },
-          if (!is.null(border[["bottom"]])) { xml_border("bottom", color = border[["bottom"]][["color"]], size = border[["bottom"]][["size"]], type = border[["bottom"]][["type"]]) },
-          if (!is.null(border[["left"]])) { xml_border("left", color = border[["left"]][["color"]], size = border[["left"]][["size"]], type = border[["left"]][["type"]]) },
-          if (!is.null(border[["right"]])) { xml_border("right", color = border[["right"]][["color"]], size = border[["right"]][["size"]], type = border[["right"]][["type"]]) }
-        )
+        borders <- lapply(c("top", "left", "bottom", "right"), function(side) {
+          if (!is.null(border[[side]])) {
+            rlang::exec(xml_border, dir = side, !!!border[[side]])
+          }
+        })
+        xml_tc_borders(vapply(Filter(Negate(is.null), borders), as.character, character(1L)))
       },
       if (!is.null(fill)) { xml_shd(fill = fill) },
-      if (!is.null(row_span)) { xml_v_merge(val = row_span_to_xml_v_merge(row_span)) },
-      if (!is.null(v_align)) { xml_v_align(v_align = v_align_to_xml_v_align(v_align)) },
       if (!is.null(margins)) {
-        xml_tc_margins(
-          if (!is.null(margins[["top"]])) { xml_width("top", width = margins[["top"]][["width"]], type = margins[["top"]][["type"]]) },
-          if (!is.null(margins[["bottom"]])) { xml_width("bottom", width = margins[["bottom"]][["width"]], type = margins[["bottom"]][["type"]]) },
-          if (!is.null(margins[["left"]])) { xml_width("left", width = margins[["left"]][["width"]], type = margins[["left"]][["type"]]) },
-          if (!is.null(margins[["right"]])) { xml_width("right", width = margins[["right"]][["width"]], type = margins[["right"]][["type"]]) }
-        )
+        cell_margins <- lapply(c("top", "left", "bottom", "right"), function(side) {
+          if (!is.null(margins[[side]])) {
+            rlang::exec(xml_width, dir = side, !!!margins[[side]])
+          }
+        })
+        xml_tc_margins(vapply(Filter(Negate(is.null), cell_margins), as.character, character(1L)))
       },
-      if (!is.null(col_span)) {
-        as_xml_node(xml_gridSpan(val = as.character(col_span)))
-      }
+      if (!is.null(v_align)) { xml_v_align(v_align = v_align_to_xml_v_align(v_align)) }
     ),
     process_cell_content(
       content,
@@ -2710,32 +2719,22 @@ process_cell_content_ooxml_r <- function(
     weight = NULL
 ) {
 
-  # Cell level styles
-  cell_styles <-
-    list(
-      as_xml_node(
-        xml_r_font(
-          ascii_font = font ,
-          ansi_font = font
-        )
-      ),
-      as_xml_node(xml_sz(val = size %||% 20)),
-      if (!is.null(color)) {
-        as_xml_node(xml_color(color = color))
-      },
-      if (identical(style, "italic")) {
-        as_xml_node(xml_i())
-      },
-      if (identical(weight, "bold")) {
-        as_xml_node(xml_b())
-      }
-    )
+  cell_styles <- list(
+    rFonts = xml_r_font(ascii_font = font, ansi_font = font),
+    b = if (identical(weight, "bold")) { xml_b() },
+    i = if (identical(style, "italic")) { xml_i() },
+    color = if (!is.null(color)) { xml_color(color = color) },
+    sz = xml_sz(val = size %||% 20)
+  )
 
-  cell_styles <- cell_styles[!sapply(cell_styles, is.null)]
+  property_order <- c(
+    "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike",
+    "dstrike", "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid",
+    "vanish", "webHidden", "color", "spacing", "w", "kern", "position", "sz",
+    "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign",
+    "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath", "rPrChange"
+  )
 
-  cell_styles_types <- sapply(cell_styles,xml_name)
-
-  ## pull run styles from x
   run_tags <- xml_find_all(x, "//w:r")
 
   for (run in run_tags) {
@@ -2754,18 +2753,7 @@ process_cell_content_ooxml_r <- function(
 
       } else {
 
-        run_style_children <- xml_children(run_style)
-        run_style_children_types <- sapply(run_style_children,xml_name, ns = xml_ns(x))
-
-        ## which styles are new. Add those. Respect ones that already exist and do not update
-        new_cell_styles <- which(!cell_styles_types %in% run_style_children_types)
-
-        for (cell_style_idx in new_cell_styles) {
-          xml_add_child(
-            run_style,
-            cell_styles[[cell_style_idx]][[1L]]
-          )
-        }
+        insert_word_properties(run_style, cell_styles, property_order)
       }
   }
 
@@ -2783,30 +2771,25 @@ process_cell_content_ooxml_p <- function(
     paragraph_style = NULL
 ) {
 
-  ## cell level styles
   cell_styles <- list(
-    as_xml_node(
-      xml_spacing(before = 0, after = 60)
-    ),
-    if (keep_with_next) {
-      as_xml_node(xml_keepNext())
-    },
-    if (!is.null(stretch)) {
-      as_xml_node(xml_rPr(
-        xml_spacing(val = stretch_to_xml_stretch(stretch))
-      ))
-    },
-    if (!is.null(align)) {
-      as_xml_node(xml_jc(val = align))
-    },
-    if (!is.null(paragraph_style)) {
-      as_xml_node(xml_pStyle(val = paragraph_style))
+    pStyle = if (!is.null(paragraph_style)) { xml_pStyle(val = paragraph_style) },
+    keepNext = if (keep_with_next) { xml_keepNext() },
+    spacing = xml_spacing(before = 0, after = 60),
+    jc = if (!is.null(align)) { xml_jc(val = align) },
+    rPr = if (!is.null(stretch)) {
+      xml_rPr(xml_spacing(before = NULL, after = NULL, val = stretch_to_xml_stretch(stretch)))
     }
   )
 
-  cell_styles <- cell_styles[!sapply(cell_styles, is.null)]
-
-  cell_styles_types <- sapply(cell_styles,xml_name)
+  property_order <- c(
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr",
+    "widowControl", "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs",
+    "suppressAutoHyphens", "kinsoku", "wordWrap", "overflowPunct",
+    "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
+    "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents",
+    "suppressOverlap", "jc", "textDirection", "textAlignment", "textboxTightWrap",
+    "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange"
+  )
 
   ## pull run styles from x
   paragraph_tags <- xml_find_all(x, "//w:p")
@@ -2827,23 +2810,27 @@ process_cell_content_ooxml_p <- function(
       next
     }
 
-    paragraph_style <- xml_find_all(paragraph, ".//w:pPr")
-
-    paragraph_style_children <- xml_children(paragraph_style)
-    paragraph_style_children_types <- sapply(paragraph_style_children,xml_name, xml_ns(x))
-
-    ## which styles are new?
-    new_cell_styles <- which(!cell_styles_types %in% paragraph_style_children_types)
-
-    for (cell_style_idx in new_cell_styles) {
-        xml_add_child(
-          paragraph_style,
-          cell_styles[[cell_style_idx]][[1L]]
-        )
-    }
+    paragraph_properties <- xml_find_first(paragraph, "./w:pPr")
+    insert_word_properties(paragraph_properties, cell_styles, property_order)
   }
 
   x
+}
+
+# Insert generated properties around any existing formatting.
+insert_word_properties <- function(node, values, property_order) {
+  existing <- xml_name(xml_children(node))
+
+  for (property in setdiff(names(values), existing)) {
+    value <- values[[property]]
+    if (!is.null(value)) {
+      later <- match(existing, property_order) > match(property, property_order)
+      position <- which(later)[1L]
+      position <- if (is.na(position)) length(existing) else position - 1L
+      xml_add_child(node, as_xml_node(value)[[1L]], .where = position)
+      existing <- append(existing, property, after = position)
+    }
+  }
 }
 
 process_white_space_br_in_xml <- function(x, ..., whitespace = NULL) {
