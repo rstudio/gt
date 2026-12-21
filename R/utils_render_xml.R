@@ -1895,12 +1895,18 @@ create_body_component_xml <- function(
   table_body_vline <- NULL
   if (table_body_vlines_style %in% c("solid", "dashed", "dotted", "double")) {
     table_body_vlines_width <- dt_options_get_value(data = data, option = "table_body_vlines_width")
-    size <- round(6 * convert_to_px(table_body_vlines_width))
-    table_body_vline <- cell_border(
-      color = dt_options_get_value(data = data, option = "table_body_vlines_color"),
-      size = min(96, max(2, size)),
-      type = switch(table_body_vlines_style, solid = "single", table_body_vlines_style)
+    size <- word_body_vline_size(table_body_vlines_width)
+    color <- word_body_vline_color(
+      dt_options_get_value(data = data, option = "table_body_vlines_color")
     )
+
+    if (size > 0 && !is.null(color)) {
+      table_body_vline <- cell_border(
+        color = color,
+        size = size,
+        type = switch(table_body_vlines_style, solid = "single", table_body_vlines_style)
+      )
+    }
   }
   table_border_bottom_color <- dt_options_get_value(data, option = "table_border_bottom_color")
   table_border_top_color <- dt_options_get_value(data, option = "table_border_top_color")
@@ -2452,6 +2458,59 @@ summary_rows_xml <- function(
 
 # Constructing Table Cells ----
 
+word_body_vline_size <- function(width) {
+
+  parsed <- utils::strcapture(
+    "^([+]?(?:[0-9]+|[0-9]*\\.[0-9]+)(?:e[+-]?[0-9]+)?)([a-z%]*)$",
+    tolower(trimws(width)),
+    proto = list(value = numeric(), unit = character()),
+    perl = TRUE
+  )
+
+  if (isTRUE(parsed$value == 0)) {
+    return(0)
+  }
+
+  factors <- c(twip_factors, pc = 12 * twip_factors[["pt"]])
+  unit <- if (isTRUE(parsed$unit == "")) "px" else parsed$unit
+  twips <- unname(parsed$value * factors[unit])
+
+  # Use the default one-pixel width if there is no absolute CSS length.
+  if (is.na(twips)) {
+    return(6)
+  }
+
+  # Word border widths are in eighths of a point.
+  min(96, max(2, round(twips * 8 / 20)))
+}
+
+word_body_vline_color <- function(color) {
+
+  color <- tolower(trimws(color))
+  if (grepl("^[0-9a-f]{6}$", color)) {
+    return(color)
+  }
+
+  if (is_short_hex(color)) {
+    color <- expand_short_hex(color)
+  }
+
+  if (!is_hex_col(color)) {
+    color <- sub("^rgb\\((.*)\\)$", "rgba(\\1,1)", color)
+    color <- tryCatch(
+      rgba_to_hex(html_color(color)),
+      error = function(e) dt_options_get_default_value("table_body_vlines_color")
+    )
+  }
+
+  # Word borders have no alpha channel. Omit fully transparent borders.
+  if (nchar(color) == 9 && substr(color, 8L, 9L) == "00") {
+    return(NULL)
+  }
+
+  substr(color, 1L, 7L)
+}
+
 cell_border <- function(
     color = "#D3D3D3",
     size = 2,
@@ -2717,7 +2776,9 @@ process_cell_content_ooxml_p <- function(
     keepNext = if (keep_with_next) { xml_keepNext() },
     spacing = xml_spacing(before = 0, after = 60),
     jc = if (!is.null(align)) { xml_jc(val = align) },
-    rPr = if (!is.null(stretch)) { xml_rPr(xml_spacing(val = stretch_to_xml_stretch(stretch))) }
+    rPr = if (!is.null(stretch)) {
+      xml_rPr(xml_spacing(before = NULL, after = NULL, val = stretch_to_xml_stretch(stretch)))
+    }
   )
 
   property_order <- c(

@@ -168,6 +168,48 @@ test_that("Word captions and merged cells write properties in schema order", {
   expect_equal(xml_name(xml_children(note)), c("rFonts", "i", "sz", "vertAlign"))
 })
 
+test_that("Word body vertical lines handle CSS widths and colors", {
+  left_border <- function(width = px(1), color = "#D3D3D3") {
+    tbl <- gt(data.frame(a = 1:2)) |>
+      tab_options(
+        table_body.vlines.style = "solid",
+        table_body.vlines.width = width,
+        table_body.vlines.color = color
+      )
+    xml <- read_xml_word_nodes(as_word(tbl))[[1]]
+    xml_find_all(xml, "(./w:tr)[2]/w:tc/w:tcPr/w:tcBorders/w:left")
+  }
+
+  widths <- c("1mm", "2pt", "0.5pc", "0.0254cm", "0.025in", "0.125rem", "thin")
+  expect_equal(
+    vapply(
+      widths, function(x) xml_attr(left_border(width = x), "sz"),
+      character(1), USE.NAMES = FALSE
+    ),
+    c("23", "16", "48", "6", "14", "6", "6")
+  )
+  expect_length(left_border(width = px(0)), 0)
+  expect_length(left_border(width = "0"), 0)
+
+  colors <- c("red", "#abc", "rgb(1, 2, 3)", "#11223344", "currentColor")
+  expect_equal(
+    vapply(
+      colors, function(x) xml_attr(left_border(color = x), "color"),
+      character(1), USE.NAMES = FALSE
+    ),
+    c("FF0000", "AABBCC", "010203", "112233", "D3D3D3")
+  )
+  expect_length(left_border(color = "transparent"), 0)
+})
+
+test_that("Word character spacing emits only a signed size", {
+  tbl <- gt(data.frame(a = 1)) |>
+    tab_style(cell_text(stretch = "condensed"), cells_body(a))
+  xml <- read_xml_word_nodes(as_word(tbl))[[1]]
+  spacing <- xml_find_first(xml, ".//w:pPr/w:rPr/w:spacing")
+  expect_equal(xml_attrs(spacing), c(val = "-20"))
+})
+
 # Function to skip tests if Suggested packages not available on system
 test_that("word ooxml can be generated from gt object", {
 
