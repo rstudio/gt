@@ -139,3 +139,29 @@ test_that("as_raw_html() produces the same table every time", {
     "font-family: 'Fira Sans', 'Droid Sans', Arial, sans-serif;"
   )
 })
+
+test_that("HTML row group headers use the group identifiers referenced by cells", {
+
+  tbl <-
+    data.frame(row = c("r1", "r2", "r3", "r4"), value = 1:4) |>
+    gt(rowname_col = "row") |>
+    tab_row_group(label = "Group A/B", rows = value <= 2, id = "grp_a") |>
+    tab_row_group(label = "Group C", rows = value == 3, id = "1 group") |>
+    tab_options(row_group.default_label = "Other rows")
+
+  doc <- xml2::read_html(as_raw_html(tbl))
+  headings <- xml2::xml_find_all(doc, "//tr[@class='gt_group_heading_row']/th")
+  heading_ids <- setNames(xml2::xml_attr(headings, "id"), xml2::xml_text(headings))
+  expect_identical(
+    heading_ids[c("Group A/B", "Group C", "Other rows")],
+    c("Group A/B" = "grp_a", "Group C" = "a1-group", "Other rows" = "Other-rows")
+  )
+
+  cells <- xml2::xml_find_all(doc, "//tbody//td[@headers]")
+  group_headers <- sub(" .*", "", xml2::xml_attr(cells, "headers"))
+  names(group_headers) <- xml2::xml_text(cells)
+  expect_identical(
+    unname(group_headers[c("1", "2", "3")]),
+    unname(heading_ids[c("Group A/B", "Group A/B", "Group C")])
+  )
+})
