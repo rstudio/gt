@@ -1230,7 +1230,7 @@ create_body_component_h <- function(data) {
           class = group_class,
           style = row_style_group_heading_row,
           scope = if (n_cols_total > 1) "colgroup" else "col",
-          id = valid_html_id(group_label),
+          id = valid_html_id(if (is.na(group_id)) group_label else group_id),
           htmltools::HTML(group_label)
         )
       )
