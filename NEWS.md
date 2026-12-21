@@ -1,5 +1,7 @@
 # gt (development version)
 
+* Word exports now include the required table grid and write cell and paragraph properties in WordprocessingML schema order. The Word renderer honors the body vertical-line style. (#2166)
+
 # gt 1.4.0
 
 ## New features

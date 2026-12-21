@@ -112,6 +112,62 @@ check_suggests <- function() {
 
 skip_on_cran()
 
+test_that("Word tables write an ordered grid and complete cell borders", {
+  tbl <- gt(data.frame(a = 1:2, b = 3:4, hidden = 5:6)) |>
+    cols_hide(hidden)
+  xml <- read_xml_word_nodes(as_word(tbl))[[1]]
+
+  expect_equal(xml_name(xml_children(xml))[1:3], c("tblPr", "tblGrid", "tr"))
+  expect_length(xml_find_all(xml, "./w:tblGrid/w:gridCol"), 2)
+  expect_equal(
+    xml_name(xml_find_all(xml, "./w:tblPr/*")),
+    c("tblW", "jc", "tblCellMar", "tblLook")
+  )
+
+  body_borders <- "(./w:tr)[2]/w:tc/w:tcPr/w:tcBorders"
+  expect_length(xml_find_all(xml, paste0(body_borders, "/w:left | ", body_borders, "/w:right")), 0)
+
+  with_lines <- tbl |>
+    tab_options(
+      table_body.vlines.style = "dashed",
+      table_body.vlines.width = px(2),
+      table_body.vlines.color = "#00AA33"
+    )
+  xml <- read_xml_word_nodes(as_word(with_lines))[[1]]
+  border <- xml_find_first(xml, body_borders)
+  expect_equal(
+    xml_name(xml_children(border)),
+    c("top", "left", "bottom", "right")
+  )
+  expect_equal(xml_attr(xml_find_first(border, "./w:left"), "val"), "dashed")
+  expect_equal(xml_attr(xml_find_first(border, "./w:left"), "sz"), "12")
+  expect_equal(xml_attr(xml_find_first(border, "./w:left"), "color"), "00AA33")
+})
+
+test_that("Word captions and merged cells write properties in schema order", {
+  tbl <- gt(data.frame(stub = c("a", "a"), first = 1:2, second = 3:4), rowname_col = "stub") |>
+    tab_spanner("Measures", columns = c(first, second)) |>
+    tab_header(title = "Table title") |>
+    tab_footnote("A fitting note", locations = cells_body(columns = first, rows = 1))
+
+  xml <- read_xml_word_nodes(as_word(tbl))
+  expect_equal(
+    xml_name(xml_find_all(xml[[1]], "./w:pPr/*")),
+    c("pStyle", "keepNext", "spacing", "jc")
+  )
+  expect_false("dirty" %in% names(xml_attrs(xml_find_first(xml[[1]], ".//w:instrText"))))
+  expect_equal(
+    xml_name(xml_children(xml_find_first(xml[[1]], ".//w:rPr[w:noProof]"))),
+    c("rFonts", "noProof", "sz")
+  )
+  expect_length(xml_find_all(xml[[2]], "./w:tblGrid/w:gridCol"), 3)
+  spanner <- xml_find_first(xml[[2]], ".//w:tcPr[w:gridSpan and w:tcBorders]")
+  expect_equal(xml_name(xml_children(spanner)), c("gridSpan", "vMerge", "tcBorders", "vAlign"))
+  expect_length(xml_find_all(xml[[2]], ".//w:pPr/w:spacing[following-sibling::w:keepNext]"), 0)
+  note <- xml_find_first(xml[[2]], ".//w:rPr[w:vertAlign and w:i]")
+  expect_equal(xml_name(xml_children(note)), c("rFonts", "i", "sz", "vertAlign"))
+})
+
 # Function to skip tests if Suggested packages not available on system
 test_that("word ooxml can be generated from gt object", {
 
@@ -211,7 +267,7 @@ test_that("word ooxml can be generated from gt object", {
 
   gt_exibble_min_sha1 <- rlang::hash(gt_exibble_min)
 
-  expect_equal(gt_exibble_min_sha1, "b6d9b0a75074ea7423ca192bbf4ac81e")
+  expect_equal(gt_exibble_min_sha1, "ef849d44cbce5b7516ef1649d7ba9834")
 
   ## basic table with linebreak in title
   gt_tbl_linebreaks_md <-
@@ -1896,7 +1952,7 @@ test_that("footnotes styling gets applied to footer marks", {
 
   expect_equal(
     style_bold,
-    "<w:rPr>\n  <w:vertAlign w:val=\"baseline\"/>\n  <w:b w:val=\"true\"/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>"
+    "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:b w:val=\"true\"/>\n  <w:sz w:val=\"20\"/>\n  <w:vertAlign w:val=\"baseline\"/>\n</w:rPr>"
   )
 })
 
@@ -2353,7 +2409,7 @@ There's a quick reference [here](https://commonmark.org/help/).
   expect_equal(
     as.character(styling_cell_text),
     c(
-      "<w:rPr>\n  <w:sz w:val=\"28\"/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n</w:rPr>",
+      "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"28\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
@@ -2379,13 +2435,13 @@ There's a quick reference [here](https://commonmark.org/help/).
     as.character(styling_cell_text),
     c(
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
-      "<w:rPr>\n  <w:b w:val=\"true\"/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
+      "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:b w:val=\"true\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
-      "<w:rPr>\n  <w:i/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
+      "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:i/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rStyle w:val=\"Macro Text\"/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
-      "<w:rPr>\n  <w:rStyle w:val=\"Hyperlink\"/>\n  <w:color w:val=\"0563C1\"/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
+      "<w:rPr>\n  <w:rStyle w:val=\"Hyperlink\"/>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:color w:val=\"0563C1\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>",
       "<w:rPr>\n  <w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>\n  <w:sz w:val=\"20\"/>\n</w:rPr>"
     )
   )
