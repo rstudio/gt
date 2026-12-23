@@ -144,6 +144,49 @@ test_that("Group names with spaces produce consistent id/headers references", {
   expect_headers_match_ids(html)
 })
 
+test_that("Column and group names with quotes or entities escape headers attributes (#2185)", {
+
+  df <- data.frame(
+    a = 1,
+    b = 2,
+    c = 3
+  )
+  names(df) <- c('M (Q"x)', "Q&amp;A", "a<b&c>'d")
+
+  html <- gt(df) |> as_raw_html(inline_css = FALSE)
+  expect_headers_match_ids(html)
+
+  doc <- xml2::read_html(html)
+  tds <- xml2::xml_find_all(doc, "//tbody//td")
+  expect_identical(
+    names(xml2::xml_attrs(tds[[1]])),
+    c("headers", "class")
+  )
+  expect_identical(
+    xml2::xml_attr(tds, "headers"),
+    c('M-(Q"x)', "Q&amp;A", "a<b&c>'d")
+  )
+
+  # Group name with spaces/quotes and special column names in body and summary rows
+  df_grp <- data.frame(
+    g = c('plain "group"', 'plain "group"'),
+    v1 = c(1, 2),
+    v2 = c(3, 4)
+  )
+  names(df_grp)[2:3] <- c('M (Q"x)', "Q&amp;A")
+
+  html_sum <- gt(df_grp, groupname_col = "g") |>
+    summary_rows(columns = everything(), fns = list(total = ~ sum(.))) |>
+    grand_summary_rows(columns = everything(), fns = list(grand = ~ sum(.))) |>
+    as_raw_html(inline_css = FALSE)
+
+  expect_headers_match_ids(html_sum)
+
+  doc_sum <- xml2::read_html(html_sum)
+  stub_th <- xml2::xml_find_first(doc_sum, "//th[starts-with(@id, 'summary_stub_')]")
+  expect_identical(xml2::xml_attr(stub_th, "id"), 'summary_stub_plain-"group"_1')
+})
+
 test_that("as_css_font_family_attr() produces correct CSS font-family declarations", {
 
   # Single font without spaces
