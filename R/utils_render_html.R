@@ -1892,8 +1892,8 @@ render_row_data <- function(
 
   base_attributes <- ifelse(
     has_stub_class,
-    paste0("id=\"", row_id_i, "\" ", "scope=\"", scope, "\" "),
-    paste0("headers=\"", header, "\" ")
+    paste0("id=\"", htmltools::htmlEscape(row_id_i, attribute = TRUE), "\" ", "scope=\"", scope, "\" "),
+    paste0("headers=\"", htmltools::htmlEscape(header, attribute = TRUE), "\" ")
   )
 
   row_span_attributes <- character(n)
@@ -2315,32 +2315,33 @@ summary_rows_for_group_h <- function(
                   "<%s %sclass=\"%s\"%s>%s</%s>",
                   if ("gt_stub" %in% extra_class) {
                     # 1. opening tag
-                    paste0(
-                      "th ",
-                      "id=\"",
+                    stub_id <-
                       if (summary_row_type == "grand") {
-                        paste0("grand_summary_stub_", j, "\" ")
+                        paste0("grand_summary_stub_", j)
                       } else {
-                        paste0("summary_stub_", group_id, "_", j, "\" ")
-                      },
-                      "scope=\"row\""
+                        paste0("summary_stub_", valid_html_id(group_id), "_", j)
+                      }
+                    paste0(
+                      "th id=\"",
+                      htmltools::htmlEscape(stub_id, attribute = TRUE),
+                      "\" scope=\"row\""
                     )
                   } else {
                     # headers = "group_row_id row_header_id col_header_id"
-                    paste0(
-                      "td ",
-                      "headers=\"",
+                    headers_val <-
                       if (summary_row_type == "grand") {
-                        paste0(
-                          "grand_summary_stub_",
-                          j, " ", col_name, "\""
-                        )
+                        paste0("grand_summary_stub_", j, " ", col_name)
                       } else {
+                        group_id_valid <- valid_html_id(group_id)
                         paste0(
-                          valid_html_id(group_id), " summary_stub_",
-                          valid_html_id(group_id), "_", j, " ", col_name, "\""
+                          group_id_valid, " summary_stub_",
+                          group_id_valid, "_", j, " ", col_name
                         )
                       }
+                    paste0(
+                      "td headers=\"",
+                      htmltools::htmlEscape(headers_val, attribute = TRUE),
+                      "\""
                     )
                   },
                   if (is.null(col_span)) {
